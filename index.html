@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="免登入即時創作的小畫家與截圖標註工具箱，支援半透明螢光筆、箭頭、馬賽克遮罩、編號標記、裁切與剪貼簿快速複製貼上。" />
+  <title>小透明小畫家與截圖標註工具箱 | Paint Annotator</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%233b82f6'/%3E%3Cstop offset='100%25' stop-color='%234f46e5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-size='34' font-family='sans-serif' font-weight='bold'%3E%E7%95%AB%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #d4d4d8;
+      overflow: hidden;
+    }
+
+    /* 經典 Windows 工具箱按鈕凹陷與凸起視覺效果 */
+    .classic-btn {
+      background-color: #f3f3f3;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      transition: all 0.08s ease;
+      position: relative;
+    }
+
+    .classic-btn:hover {
+      background-color: #e6e8ec;
+      border-color: #b8bcc4;
+    }
+
+    .classic-btn.active {
+      background-color: #ffffff;
+      border-top: 1px solid #8e9299;
+      border-left: 1px solid #8e9299;
+      border-right: 1px solid #d0d3d9;
+      border-bottom: 1px solid #d0d3d9;
+      box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.14);
+      background-image: linear-gradient(45deg, #efefef 25%, transparent 25%),
+                        linear-gradient(-45deg, #efefef 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #efefef 75%),
+                        linear-gradient(-45deg, transparent 75%, #efefef 75%);
+      background-size: 6px 6px;
+      background-position: 0 0, 0 3px, 3px -3px, -3px 0px;
+    }
+
+    /* 色彩區塊樣式 */
+    .swatch-box {
+      width: 24px;
+      height: 24px;
+      border-radius: 2px;
+      border: 1px solid rgba(0, 0, 0, 0.18);
+      transition: transform 0.1s ease;
+    }
+
+    .classic-btn:hover .swatch-box {
+      transform: scale(1.05);
+    }
+
+    /* 透明棋盤格背景 */
+    .bg-checkerboard {
+      background-color: #ffffff;
+      background-image:
+        linear-gradient(45deg, #e5e7eb 25%, transparent 25%),
+        linear-gradient(-45deg, #e5e7eb 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e5e7eb 75%),
+        linear-gradient(-45deg, transparent 75%, #e5e7eb 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
+    /* 淺灰方格線背景 */
+    .bg-gridlines {
+      background-color: #ffffff;
+      background-image:
+        linear-gradient(to right, #e5e7eb 1px, transparent 1px),
+        linear-gradient(to bottom, #e5e7eb 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* 純白背景 */
+    .bg-solidwhite {
+      background-color: #ffffff;
+    }
+
+    /* 畫布與拖曳手把禁止瀏覽器預設觸控捲動，確保觸控筆與手指可流暢繪圖 */
+    #mainCanvas,
+    #resizeHandle {
+      touch-action: none;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e4e4e7;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #a1a1aa;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #71717a;
+    }
+
+    /* 工具提示 Tooltip */
+    .tool-tooltip {
+      pointer-events: none;
+      position: fixed;
+      z-index: 9999;
+      background: #18181b;
+      color: #fafafa;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    /* 拖曳檔案匯入覆蓋層 */
+    .drop-active::after {
+      content: '放開滑鼠即可匯入圖片至畫布';
+      position: fixed;
+      inset: 0;
+      z-index: 9000;
+      background: rgba(37, 99, 235, 0.16);
+      border: 3px dashed #2563eb;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: #1d4ed8;
+      backdrop-filter: blur(2px);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col text-zinc-800">
+
+  <!-- 懸浮中文提示框 -->
+  <div id="tooltip" class="tool-tooltip"></div>
+
+  <!-- 頂部功能操作列 -->
+  <header class="h-12 bg-[#f3f3f3] border-b border-zinc-300 px-3 flex items-center justify-between shadow-sm z-20 shrink-0 overflow-x-auto gap-2">
+    <!-- 左側標題與檔案操作 -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 pr-2 border-r border-zinc-300">
+        <div class="w-6 h-6 rounded bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-sm">
+          畫
+        </div>
+        <span class="font-semibold text-sm text-zinc-700 hidden md:inline">小畫家標註工具箱</span>
+      </div>
+
+      <!-- 復原 / 重做 -->
+      <div class="flex items-center gap-1">
+        <button id="btnUndo" disabled class="px-2.5 py-1.5 rounded bg-white hover:bg-zinc-100 active:bg-zinc-200 border border-zinc-300 text-xs font-medium flex items-center gap-1 disabled:opacity-40 disabled:pointer-events-none shadow-sm" data-tip="復原上一步 (Ctrl+Z)">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          <span class="hidden sm:inline">復原</span>
+        </button>
+        <button id="btnRedo" disabled class="px-2.5 py-1.5 rounded bg-white hover:bg-zinc-100 active:bg-zinc-200 border border-zinc-300 text-xs font-medium flex items-center gap-1 disabled:opacity-40 disabled:pointer-events-none shadow-sm" data-tip="重做下一步 (Ctrl+Y / Ctrl+Shift+Z)">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+          <span class="hidden sm:inline">重做</span>
+        </button>
+      </div>
+
+      <div class="h-5 w-[1px] bg-zinc-300 mx-0.5"></div>
+
+      <!-- 匯入底圖 / 清空 -->
+      <label class="px-2.5 py-1.5 rounded bg-white hover:bg-zinc-100 active:bg-zinc-200 border border-zinc-300 text-xs font-medium flex items-center gap-1 cursor-pointer shadow-sm" data-tip="上傳圖片作為底圖 (也支援 Ctrl+V 貼上或拖曳檔案)">
+        <svg class="w-3.5 h-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+        <span>匯入圖片</span>
+        <input type="file" id="imageLoader" accept="image/*" class="hidden" />
+      </label>
+
+      <button id="btnClear" class="px-2.5 py-1.5 rounded bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-300 border border-zinc-300 text-xs font-medium flex items-center gap-1 shadow-sm" data-tip="清空目前所有繪圖內容（可按 Ctrl+Z 復原）">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+        <span class="hidden sm:inline">清空</span>
+      </button>
+    </div>
+
+    <!-- 中間：背景切換、縮放控制與畫布尺寸 -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div class="flex items-center bg-zinc-200/80 p-0.5 rounded border border-zinc-300 text-xs" data-tip="切換畫布背景樣式（透明格匯出為透明 PNG）">
+        <button data-bg="solidwhite" class="bg-toggle-btn px-2 py-1 rounded bg-white shadow-sm font-medium text-zinc-800">白底</button>
+        <button data-bg="checkerboard" class="bg-toggle-btn px-2 py-1 rounded text-zinc-600 hover:text-zinc-900">透明格</button>
+        <button data-bg="gridlines" class="bg-toggle-btn px-2 py-1 rounded text-zinc-600 hover:text-zinc-900">方格紙</button>
+      </div>
+
+      <!-- 縮放比例顯示、重置與符合視窗 -->
+      <div class="flex items-center rounded border border-zinc-300 bg-white overflow-hidden shadow-sm">
+        <button id="btnZoomOut" class="px-1.5 py-1 hover:bg-zinc-100 text-xs text-zinc-600 border-r border-zinc-200" data-tip="縮小檢視 (-)">−</button>
+        <button id="btnZoomReset" class="px-2 py-1 hover:bg-zinc-100 text-xs font-mono text-zinc-700 min-w-[46px]" data-tip="點擊重設為 100% 檢視比例">100%</button>
+        <button id="btnZoomIn" class="px-1.5 py-1 hover:bg-zinc-100 text-xs text-zinc-600 border-l border-zinc-200" data-tip="放大檢視 (+)">+</button>
+        <button id="btnZoomFit" class="px-2 py-1 hover:bg-zinc-100 text-xs text-zinc-600 border-l border-zinc-200 hidden sm:inline-block" data-tip="自動縮放以完整顯示畫布">符合視窗</button>
+      </div>
+
+      <!-- 畫布尺寸設定按鈕 -->
+      <div class="relative">
+        <button id="btnResizeModal" class="px-2 py-1 rounded bg-white hover:bg-zinc-100 border border-zinc-300 text-xs font-mono text-zinc-700 shadow-sm hidden lg:flex items-center gap-1" data-tip="調整畫布尺寸或套用常用比例">
+          <span id="headerSizeLabel">900×600</span>
+        </button>
+        <!-- 畫布尺寸設定浮動面板 -->
+        <div id="resizePopover" class="hidden absolute right-0 top-9 w-56 bg-white border border-zinc-300 rounded-md shadow-xl p-3 z-50 text-xs">
+          <div class="font-semibold text-zinc-700 mb-2">設定畫布尺寸 (px)</div>
+          <div class="grid grid-cols-2 gap-1.5 mb-2">
+            <div>
+              <label class="text-[11px] text-zinc-500">寬度</label>
+              <input id="inputCanvasW" type="number" min="120" max="3840" value="900" class="w-full border border-zinc-300 rounded px-1.5 py-1 text-xs select-text" />
+            </div>
+            <div>
+              <label class="text-[11px] text-zinc-500">高度</label>
+              <input id="inputCanvasH" type="number" min="120" max="2160" value="600" class="w-full border border-zinc-300 rounded px-1.5 py-1 text-xs select-text" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-1 mb-2.5">
+            <button type="button" class="preset-size-btn px-1.5 py-1 bg-zinc-100 hover:bg-zinc-200 rounded text-[11px]" data-w="900" data-h="600">預設 900×600</button>
+            <button type="button" class="preset-size-btn px-1.5 py-1 bg-zinc-100 hover:bg-zinc-200 rounded text-[11px]" data-w="1280" data-h="720">HD 1280×720</button>
+            <button type="button" class="preset-size-btn px-1.5 py-1 bg-zinc-100 hover:bg-zinc-200 rounded text-[11px]" data-w="1920" data-h="1080">FHD 1920×1080</button>
+            <button type="button" class="preset-size-btn px-1.5 py-1 bg-zinc-100 hover:bg-zinc-200 rounded text-[11px]" data-w="1080" data-h="1080">正方形 1:1</button>
+          </div>
+          <div class="flex justify-end gap-1.5">
+            <button id="btnCancelResize" type="button" class="px-2 py-1 rounded bg-zinc-200 hover:bg-zinc-300 text-zinc-700">取消</button>
+            <button id="btnApplyResize" type="button" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-medium">套用</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側：複製到剪貼簿與下載作品 -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btnCopy" class="px-2.5 py-1.5 rounded bg-white hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 active:bg-blue-100 border border-zinc-300 text-zinc-700 text-xs font-semibold flex items-center gap-1 shadow-sm transition-colors" data-tip="複製目前作品到剪貼簿，可直接貼上 Line / Slack / 文件 (Ctrl+C)">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span class="hidden sm:inline">複製圖片</span>
+      </button>
+
+      <button id="btnDownload" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors" data-tip="將作品匯出為高畫質 PNG 圖片 (Ctrl+S)">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>下載 PNG</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主工作區：左側垂直雙欄工具箱 + 右側置中畫布區 -->
+  <div class="flex-1 flex overflow-hidden">
+
+    <!-- 左側工具箱 (保留經典雙欄結構與視覺風格) -->
+    <aside class="w-[82px] bg-[#f3f3f3] border-r border-zinc-300 flex flex-col items-center py-2 px-1.5 overflow-y-auto shrink-0 shadow-inner z-10">
+
+      <!-- 區塊 1：筆刷粗細 (4種尺寸，2x2 排列) -->
+      <div class="grid grid-cols-2 gap-1 w-full pb-2 border-b border-zinc-300">
+        <button class="classic-btn size-btn h-8 flex items-center justify-center" data-size="2" data-tip="筆刷粗細：極細 (2px) — 按 [ / ] 快速切換">
+          <span class="rounded-full bg-[#6b6761]" style="width: 5px; height: 5px;"></span>
+        </button>
+        <button class="classic-btn size-btn h-8 flex items-center justify-center" data-size="5" data-tip="筆刷粗細：細 (5px) — 按 [ / ] 快速切換">
+          <span class="rounded-full bg-[#6b6761]" style="width: 9px; height: 9px;"></span>
+        </button>
+        <button class="classic-btn size-btn active h-8 flex items-center justify-center" data-size="10" data-tip="筆刷粗細：中 (10px) — 按 [ / ] 快速切換">
+          <span class="rounded-full bg-[#6b6761]" style="width: 14px; height: 14px;"></span>
+        </button>
+        <button class="classic-btn size-btn h-8 flex items-center justify-center" data-size="18" data-tip="筆刷粗細：粗 (18px) — 按 [ / ] 快速切換">
+          <span class="rounded-full bg-[#6b6761]" style="width: 19px; height: 19px;"></span>
+        </button>
+      </div>
+
+      <!-- 區塊 2：顏色與半透明螢光筆盤 (10種色塊，左排螢光半透明、右排實心不透明) -->
+      <div class="grid grid-cols-2 gap-1 w-full py-2 border-b border-zinc-300">
+        <!-- 第1列：半透明紅 / 實心紅 -->
+        <button class="classic-btn color-btn active h-8 flex items-center justify-center" data-color="#ff0000" data-alpha="0.38" data-tip="半透明螢光紅（適合重點標記）">
+          <div class="swatch-box" style="background: linear-gradient(135deg, #ffffff 0%, #ff8585 45%, #ff0000 100%);"></div>
+        </button>
+        <button class="classic-btn color-btn h-8 flex items-center justify-center" data-color="#ff0000" data-alpha="1" data-tip="實心純紅">
+          <div class="swatch-box" style="background-color: #ff0000;"></div>
+        </button>
+
+        <!-- 第2列：半透明黃 / 實心黃 -->
+        <button class="classic-btn color-btn h-8 flex items-center justify-center" data-color="#ffe600" data-alpha="0.45" data-tip="半透明螢光黃（螢光筆效果）">
+          <div class="swatch-box" style="background: linear-gradient(135deg, #ffffff 0%, #fff685 45%, #ffee00 100%);"></div>
+        </button>
+        <button class="classic-btn color-btn h-8 flex items-center justify-center" data-color="#ffee00" data-alpha="1" data-tip="實心純黃">
+          <div class="swatch-box" style="background-color: #ffee00;"></div>
+        </button>
+
+        <!-- 第3列：半透明綠 / 實心綠 -->
+        <button class="classic-btn color-btn h-8 flex items-center justify-center" data-color="#00e600" data-alpha="0.38" data-tip="半透明螢光綠">
+          <div class="swatch-box" style="background: linear-gradient(135deg, #ffffff 0%, #8aff8a 45%, #00e600 100%);"></div>
+        </button>
+        <button class="classic-btn color-btn h-8 flex items-center justify-center" data-color="#00e600" data-alpha="1" data-tip="實心純綠">
+          <div class="swatch-box" style="background-color: #00e600;"></div>
+        </button>
+
+        <!-- 第4列：半透明藍 / 實心藍 -->
+        <button class="classic-btn color-btn h-8 flex items-center justify-center" data-color="#0022ff" data-alpha="0.35" data-tip="半透明螢光藍">
+          <div class="swatch-box" style="background: linear-gradient(135deg, #ffffff 0%, #8a9aff 45%, #0022ff 100%);"></div>
+        </button>
+        <button class="classic-btn color-btn h-8 flex items-center justify-center" data-color="#0022ff" data-alpha="1" data-tip="實心純藍">
+          <div class="swatch-box" style="background-color: #0022ff;"></div>
+        </button>
+
+        <!-- 第5列：純白 / 純黑 -->
+        <button class="classic-btn color-btn h-8 flex items-center justify-center" data-color="#ffffff" data-alpha="1" data-tip="純白色（可用於遮蓋背景）">
+          <div class="swatch-box" style="background-color: #ffffff;"></div>
+        </button>
+        <button class="classic-btn color-btn h-8 flex items-center justify-center" data-color="#000000" data-alpha="1" data-tip="純黑色">
+          <div class="swatch-box" style="background-color: #000000;"></div>
+        </button>
+
+        <!-- 額外自訂調色盤與半透明切換 -->
+        <div class="col-span-2 pt-0.5 flex flex-col gap-1">
+          <label id="customColorBtn" class="classic-btn h-6 w-full flex items-center justify-center gap-1 cursor-pointer text-[11px] text-zinc-600 font-medium" data-tip="自訂任意色彩">
+            <span id="customColorDot" class="w-3 h-3 rounded-full border border-zinc-400" style="background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);"></span>
+            <span>自訂色</span>
+            <input type="color" id="customColorPicker" value="#ff6600" class="sr-only" />
+          </label>
+          <button id="btnToggleAlpha" type="button" class="classic-btn h-6 w-full flex items-center justify-center gap-1 text-[10px] text-zinc-600 font-medium" data-tip="切換目前顏色的半透明螢光／實心模式">
+            <span id="alphaBadgeDot" class="w-2.5 h-2.5 rounded-sm border border-zinc-400 bg-red-500/40"></span>
+            <span id="alphaBadgeText">半透明 38%</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 區塊 3：繪圖與標註工具 (16種工具，雙欄排列) -->
+      <div class="grid grid-cols-2 gap-1 w-full pt-2">
+        <!-- 1. 自由畫筆 (曲線) -->
+        <button class="classic-btn tool-btn active h-8 flex items-center justify-center" data-tool="pen" data-tip="自由畫筆 (P) — 手繪曲線與螢光標記">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2" stroke-linecap="round">
+            <path d="M3 13 C 6 7, 10 7, 12 12 C 14 17, 18 17, 21 11" />
+          </svg>
+        </button>
+
+        <!-- 2. 橡皮擦 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="eraser" data-tip="橡皮擦 (E) — 擦除筆跡還原透明底層">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.6" stroke-linejoin="round">
+            <path d="M14.5 4.5 L20 10 L11 19 L5.5 19 L3.5 17 L14.5 4.5 Z" fill="#c4c7d0"/>
+            <path d="M7.5 13 L13 18.5 L11 19 L5.5 19 L3.5 17 L7.5 13 Z" fill="#ffffff"/>
+            <line x1="5.5" y1="19" x2="18" y2="19" stroke="#111827" stroke-width="1.6"/>
+          </svg>
+        </button>
+
+        <!-- 3. 直線 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="line" data-tip="直線工具 (L) — 按住 Shift 畫水平/垂直線">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2" stroke-linecap="round">
+            <line x1="4" y1="17" x2="20" y2="7" />
+          </svg>
+        </button>
+
+        <!-- 4. 單向箭頭 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="arrow" data-tip="單向箭頭標註 (A) — 按住 Shift 鎖定水平/垂直">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" y1="12" x2="19" y2="12" />
+            <polyline points="14 7 19 12 14 17" />
+          </svg>
+        </button>
+
+        <!-- 5. 空心矩形 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="rect-stroke" data-tip="空心矩形框線 (R) — 按住 Shift 畫正方形">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2">
+            <rect x="4" y="6" width="16" height="12" />
+          </svg>
+        </button>
+
+        <!-- 6. 實心矩形 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="rect-fill" data-tip="實心填滿矩形（搭配半透明色可做局部螢光遮罩）">
+          <svg class="w-5 h-5" viewBox="0 0 24 24">
+            <rect x="4" y="6" width="16" height="12" fill="#9ca3af" />
+          </svg>
+        </button>
+
+        <!-- 7. 空心橢圓 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="ellipse-stroke" data-tip="空心橢圓 / 圓形框線 (O) — 按住 Shift 畫正圓">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2">
+            <ellipse cx="12" cy="12" rx="8.5" ry="6" />
+          </svg>
+        </button>
+
+        <!-- 8. 實心橢圓 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="ellipse-fill" data-tip="實心填滿橢圓 / 圓形">
+          <svg class="w-5 h-5" viewBox="0 0 24 24">
+            <ellipse cx="12" cy="12" rx="8.5" ry="6" fill="#9ca3af" />
+          </svg>
+        </button>
+
+        <!-- 9. 雙向箭頭 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="double-arrow" data-tip="雙向箭頭（標示距離或雙向關係）">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <polyline points="8 8 4 12 8 16" />
+            <polyline points="16 8 20 12 16 16" />
+          </svg>
+        </button>
+
+        <!-- 10. 文字輸入工具 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="text" data-tip="文字輸入工具 (T) — 點擊畫布輸入文字，支援白邊描字">
+          <span class="font-sans text-[19px] font-normal text-[#111827] leading-none">A</span>
+        </button>
+
+        <!-- 11. 綠色打勾標記 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="check" data-tip="綠色打勾標記（點擊蓋章或拖曳調整大小）">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#16c60c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="4 13 9 18 20 6" />
+          </svg>
+        </button>
+
+        <!-- 12. 紅色打叉標記 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="cross" data-tip="紅色打叉標記（點擊蓋章或拖曳調整大小）">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#e81123" stroke-width="3" stroke-linecap="round">
+            <line x1="6" y1="6" x2="18" y2="18" />
+            <line x1="18" y1="6" x2="6" y2="18" />
+          </svg>
+        </button>
+
+        <!-- 13. 馬賽克遮罩工具 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="mosaic" data-tip="馬賽克遮罩 (M) — 拖曳框選隱私區域進行像素模糊">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none">
+            <rect x="4" y="4" width="5" height="5" fill="#1f2937"/>
+            <rect x="9" y="4" width="5" height="5" fill="#9ca3af"/>
+            <rect x="14" y="4" width="5" height="5" fill="#4b5563"/>
+            <rect x="4" y="9" width="5" height="5" fill="#d1d5db"/>
+            <rect x="9" y="9" width="5" height="5" fill="#374151"/>
+            <rect x="14" y="9" width="5" height="5" fill="#9ca3af"/>
+            <rect x="4" y="14" width="5" height="5" fill="#6b7280"/>
+            <rect x="9" y="14" width="5" height="5" fill="#e5e7eb"/>
+            <rect x="14" y="14" width="5" height="5" fill="#111827"/>
+            <rect x="4" y="4" width="15" height="15" stroke="#111827" stroke-width="1.2"/>
+          </svg>
+        </button>
+
+        <!-- 14. 步驟編號氣泡 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="step" data-tip="步驟編號標記 (N) — 點擊依序蓋出 ①②③（按住 Shift 點擊重置為 1）">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="8.5" fill="#2563eb"/>
+            <text x="12" y="15.5" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700" font-family="sans-serif">1</text>
+          </svg>
+        </button>
+
+        <!-- 15. 裁切工具 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="crop" data-tip="裁切畫布 (C) — 拖曳選取範圍後按 Enter 或點擊確認裁剪">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.6">
+            <path d="M6 3v15h15" />
+            <path d="M3 6h15v15" stroke-dasharray="2 2" />
+          </svg>
+        </button>
+
+        <!-- 16. 縮放檢視工具 -->
+        <button class="classic-btn tool-btn h-8 flex items-center justify-center" data-tool="zoom" data-tip="縮放檢視 (Z) — 點擊放大 / 按住 Alt 點擊縮小 / Ctrl+滾輪">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none">
+            <rect x="4" y="4" width="11" height="11" rx="1" fill="#e0e7ff" stroke="#1e293b" stroke-width="1.6"/>
+            <line x1="9.5" y1="7" x2="9.5" y2="12" stroke="#1e293b" stroke-width="1.5"/>
+            <line x1="7" y1="9.5" x2="12" y2="9.5" stroke="#1e293b" stroke-width="1.5"/>
+            <line x1="14.5" y1="14.5" x2="20" y2="20" stroke="#92400e" stroke-width="2.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 右側主畫布視口區（採用 m-auto + canvasSizer 確保縮放時可完整捲動不裁切） -->
+    <main id="viewport" class="flex-1 bg-[#c8c8ce] overflow-auto flex p-6 relative">
+      <div id="canvasSizer" class="relative m-auto shrink-0">
+        <!-- 畫布外框容器（控制縮放與背景樣式） -->
+        <div id="canvasWrapper" class="relative shadow-xl border border-zinc-400 bg-solidwhite origin-top-left">
+          <!-- 正式繪圖畫布 -->
+          <canvas id="mainCanvas" class="block cursor-crosshair"></canvas>
+          <!-- 即時預覽層畫布（繪製幾何圖形、箭頭、裁切框與筆刷游標時使用） -->
+          <canvas id="previewCanvas" class="absolute inset-0 pointer-events-none"></canvas>
+
+          <!-- 畫布右下角調整尺寸拖曳手把 -->
+          <div id="resizeHandle" class="w-3.5 h-3.5 bg-white border-2 border-blue-600 rounded-sm absolute -right-2 -bottom-2 cursor-nwse-resize shadow-sm z-20" data-tip="拖曳調整畫布寬高"></div>
+
+          <!-- 浮動文字輸入框（點擊畫布使用文字工具時出現） -->
+          <div id="textInputBox" class="hidden absolute z-30 flex flex-col gap-1.5 bg-white/95 p-2 rounded shadow-lg border border-blue-500 min-w-[248px]">
+            <div class="flex items-center gap-1.5 text-xs text-zinc-600 pb-1 border-b border-zinc-200">
+              <span>字級:</span>
+              <select id="fontSizeSelect" class="border border-zinc-300 rounded px-1 py-0.5 text-xs bg-white text-zinc-800">
+                <option value="16">16px</option>
+                <option value="20">20px</option>
+                <option value="24" selected>24px</option>
+                <option value="32">32px</option>
+                <option value="44">44px</option>
+                <option value="60">60px</option>
+              </select>
+              <label class="flex items-center gap-1 cursor-pointer ml-1 text-[11px] text-zinc-700" data-tip="加上白色外框描邊，在深色截圖上更清晰">
+                <input type="checkbox" id="textOutlineToggle" checked class="accent-blue-600" />
+                <span>白邊</span>
+              </label>
+              <button id="btnConfirmText" class="ml-auto px-2 py-0.5 bg-blue-600 text-white rounded text-xs hover:bg-blue-700">確定</button>
+              <button id="btnCancelText" class="px-1.5 py-0.5 bg-zinc-200 text-zinc-700 rounded text-xs hover:bg-zinc-300">取消</button>
+            </div>
+            <textarea id="floatingTextarea" rows="2" placeholder="在此輸入標註文字 (Ctrl+Enter 確定)..." class="w-60 text-sm p-1.5 border border-zinc-300 rounded focus:outline-none focus:border-blue-500 resize text-zinc-900 bg-white select-text"></textarea>
+          </div>
+
+          <!-- 裁切確認浮動條 -->
+          <div id="cropActionBar" class="hidden absolute z-30 bg-zinc-900 text-white px-2.5 py-1.5 rounded-md shadow-lg flex items-center gap-2 text-xs">
+            <span id="cropSizeLabel" class="font-mono text-zinc-300">0 × 0</span>
+            <button id="btnApplyCrop" class="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 rounded font-medium">確認裁切</button>
+            <button id="btnCancelCrop" class="px-2 py-0.5 bg-zinc-700 hover:bg-zinc-600 rounded">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部狀態列 -->
+      <div class="fixed bottom-2 right-4 bg-white/90 backdrop-blur-sm border border-zinc-300 rounded-full px-3 py-1 text-[11px] text-zinc-600 shadow-sm flex items-center gap-2.5 pointer-events-none z-20">
+        <span id="statusTool">工具：自由畫筆</span>
+        <span class="text-zinc-300">|</span>
+        <span id="statusBrush">粗細：10px</span>
+        <span class="text-zinc-300">|</span>
+        <span id="statusCoords">座標：0, 0</span>
+        <span class="text-zinc-300">|</span>
+        <span id="statusSize">畫布：900 × 600 px</span>
+        <span class="hidden lg:inline text-zinc-400">（Ctrl+V 貼圖 · 空白鍵+拖曳平移）</span>
+      </div>
+
+      <!-- 輕量通知 Toast -->
+      <div id="toastMsg" class="fixed top-14 left-1/2 -translate-x-1/2 bg-zinc-900/90 text-white text-xs px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50">
+        提示訊息
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /**
+     * 小透明小畫家與截圖標註工具箱 - 核心繪圖引擎
+     * 無需登入、支援半透明螢光筆疊加、馬賽克模糊、步驟編號氣泡、多種標註形狀、裁切與剪貼簿快速複製貼上
+     */
+    (function () {
+      // DOM 元素參照
+      const viewport = document.getElementById('viewport');
+      const canvasSizer = document.getElementById('canvasSizer');
+      const canvasWrapper = document.getElementById('canvasWrapper');
+      const mainCanvas = document.getElementById('mainCanvas');
+      const previewCanvas = document.getElementById('previewCanvas');
+      const ctx = mainCanvas.getContext('2d', { willReadFrequently: true });
+      const pCtx = previewCanvas.getContext('2d');
+
+      // 核心狀態管理
+      const state = {
+        tool: 'pen',           // 當前工具識別字
+        color: '#ff0000',      // 當前色碼
+        alpha: 0.38,           // 透明度 (1 為實心，<1 為半透明螢光筆)
+        size: 10,              // 筆刷粗細
+        bgStyle: 'solidwhite', // solidwhite, checkerboard, gridlines
+        zoom: 1,               // 畫布縮放比例
+        width: 900,            // 畫布寬度
+        height: 600,           // 畫布高度
+        stepCount: 1,          // 步驟編號計數器
+        isDrawing: false,
+        isPanning: false,      // 是否正在空白鍵平移檢視
+        spaceDown: false,
+        panStart: { x: 0, y: 0, scrollLeft: 0, scrollTop: 0 },
+        startX: 0,
+        startY: 0,
+        currentX: 0,
+        currentY: 0,
+        penPoints: [],         // 自由畫筆路徑點
+        history: [],           // 復原堆疊 (ImageData + 尺寸 + stepCount)
+        redoStack: [],         // 重做堆疊
+        maxHistory: 30,
+        cropRect: null         // 裁切選取框 {x, y, w, h}
+      };
+
+      // 工具名稱對照表
+      const toolNames = {
+        'pen': '自由畫筆',
+        'eraser': '橡皮擦',
+        'line': '直線',
+        'arrow': '單向箭頭',
+        'rect-stroke': '空心矩形',
+        'rect-fill': '實心矩形',
+        'ellipse-stroke': '空心橢圓',
+        'ellipse-fill': '實心橢圓',
+        'double-arrow': '雙向箭頭',
+        'text': '文字輸入',
+        'check': '綠色打勾標記',
+        'cross': '紅色打叉標記',
+        'mosaic': '馬賽克遮罩',
+        'step': '步驟編號',
+        'crop': '裁切畫布',
+        'zoom': '縮放檢視'
+      };
+
+      // 快捷鍵對照表
+      const shortcutTools = {
+        'p': 'pen',
+        'e': 'eraser',
+        'l': 'line',
+        'a': 'arrow',
+        'r': 'rect-stroke',
+        'o': 'ellipse-stroke',
+        't': 'text',
+        'm': 'mosaic',
+        'n': 'step',
+        'c': 'crop',
+        'z': 'zoom'
+      };
+
+      const brushSizes = [2, 5, 10, 18];
+
+      // 同步畫布容器與縮放尺寸（確保大圖或放大時捲軸範圍完全正確）
+      function syncSizerDimensions() {
+        canvasSizer.style.width = Math.round(state.width * state.zoom) + 'px';
+        canvasSizer.style.height = Math.round(state.height * state.zoom) + 'px';
+      }
+
+      // 初始化或調整畫布尺寸
+      function initCanvas(w, h) {
+        state.width = w;
+        state.height = h;
+        mainCanvas.width = w;
+        mainCanvas.height = h;
+        previewCanvas.width = w;
+        previewCanvas.height = h;
+        canvasWrapper.style.width = w + 'px';
+        canvasWrapper.style.height = h + 'px';
+        syncSizerDimensions();
+        document.getElementById('statusSize').textContent = `畫布：${w} × ${h} px`;
+        document.getElementById('headerSizeLabel').textContent = `${w}×${h}`;
+      }
+
+      // 更新工具與狀態列顯示
+      function updateStatusIndicators() {
+        const toolLabel = toolNames[state.tool] || state.tool;
+        document.getElementById('statusTool').textContent =
+          state.tool === 'step' ? `工具：${toolLabel} (下一個 #${state.stepCount})` : `工具：${toolLabel}`;
+        document.getElementById('statusBrush').textContent = `粗細：${state.size}px`;
+
+        const alphaPct = Math.round(state.alpha * 100);
+        const dot = document.getElementById('alphaBadgeDot');
+        const txt = document.getElementById('alphaBadgeText');
+        dot.style.backgroundColor = hexToRgba(state.color, state.alpha);
+        txt.textContent = state.alpha < 1 ? `半透明 ${alphaPct}%` : '實心 100%';
+      }
+
+      // 儲存歷史紀錄 (Undo)
+      function saveHistory() {
+        try {
+          const snapshot = {
+            width: mainCanvas.width,
+            height: mainCanvas.height,
+            stepCount: state.stepCount,
+            imageData: ctx.getImageData(0, 0, mainCanvas.width, mainCanvas.height)
+          };
+          state.history.push(snapshot);
+          if (state.history.length > state.maxHistory) {
+            state.history.shift();
+          }
+          state.redoStack = [];
+          updateHistoryButtons();
+        } catch (err) {
+          console.error('儲存歷史失敗:', err);
+        }
+      }
+
+      // 復原 Undo
+      function undo() {
+        if (state.history.length <= 1) return;
+        const current = state.history.pop();
+        state.redoStack.push(current);
+        const prev = state.history[state.history.length - 1];
+        restoreSnapshot(prev);
+        updateHistoryButtons();
+        showToast('已復原上一步');
+      }
+
+      // 重做 Redo
+      function redo() {
+        if (state.redoStack.length === 0) return;
+        const next = state.redoStack.pop();
+        state.history.push(next);
+        restoreSnapshot(next);
+        updateHistoryButtons();
+        showToast('已重做下一步');
+      }
+
+      function restoreSnapshot(snap) {
+        if (mainCanvas.width !== snap.width || mainCanvas.height !== snap.height) {
+          initCanvas(snap.width, snap.height);
+        }
+        ctx.putImageData(snap.imageData, 0, 0);
+        if (typeof snap.stepCount === 'number') {
+          state.stepCount = snap.stepCount;
+          updateStatusIndicators();
+        }
+      }
+
+      function updateHistoryButtons() {
+        document.getElementById('btnUndo').disabled = state.history.length <= 1;
+        document.getElementById('btnRedo').disabled = state.redoStack.length === 0;
+      }
+
+      // Toast 提示訊息
+      let toastTimer = null;
+      function showToast(msg) {
+        const toast = document.getElementById('toastMsg');
+        toast.textContent = msg;
+        toast.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.style.opacity = '0';
+        }, 1800);
+      }
+
+      // 將 Hex 轉為 RGBA 字串
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const r = parseInt(clean.substring(0, 2), 16);
+        const g = parseInt(clean.substring(2, 4), 16);
+        const b = parseInt(clean.substring(4, 6), 16);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      // 計算某顏色的相對亮度，用於調整文字對比度
+      function isLightColor(hex) {
+        const clean = hex.replace('#', '');
+        const r = parseInt(clean.substring(0, 2), 16);
+        const g = parseInt(clean.substring(2, 4), 16);
+        const b = parseInt(clean.substring(4, 6), 16);
+        return (r * 0.299 + g * 0.587 + b * 0.114) > 190;
+      }
+
+      // 取得滑鼠/觸控相對於畫布的精確座標
+      function getCanvasCoords(e) {
+        const rect = mainCanvas.getBoundingClientRect();
+        const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+        const clientX = touch ? touch.clientX : e.clientX;
+        const clientY = touch ? touch.clientY : e.clientY;
+        const scaleX = mainCanvas.width / rect.width;
+        const scaleY = mainCanvas.height / rect.height;
+        return {
+          x: Math.round((clientX - rect.left) * scaleX),
+          y: Math.round((clientY - rect.top) * scaleY)
+        };
+      }
+
+      // 清除預覽畫布
+      function clearPreview() {
+        pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+      }
+
+      // 繪製筆刷／橡皮擦懸浮大小預覽圓圈
+      function drawCursorPreview(pos) {
+        if (state.isDrawing || state.spaceDown || state.cropRect) return;
+        if (state.tool !== 'pen' && state.tool !== 'eraser') return;
+        clearPreview();
+        const radius = state.tool === 'eraser' ? state.size * 0.9 : state.size / 2;
+        pCtx.save();
+        pCtx.beginPath();
+        pCtx.arc(pos.x, pos.y, Math.max(1.5, radius), 0, Math.PI * 2);
+        pCtx.strokeStyle = state.tool === 'eraser' ? 'rgba(17, 24, 39, 0.75)' : hexToRgba(state.color, Math.max(0.6, state.alpha));
+        pCtx.lineWidth = 1.25 / state.zoom;
+        if (state.tool === 'eraser') {
+          pCtx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+          pCtx.fill();
+        }
+        pCtx.stroke();
+        pCtx.restore();
+      }
+
+      // 套用畫筆樣式設定到目標 Context
+      function applyContextStyle(targetCtx) {
+        targetCtx.lineCap = 'round';
+        targetCtx.lineJoin = 'round';
+        targetCtx.lineWidth = state.size;
+        const rgba = hexToRgba(state.color, state.alpha);
+        targetCtx.strokeStyle = rgba;
+        targetCtx.fillStyle = rgba;
+      }
+
+      // 繪製自由筆跡路徑 (確保半透明螢光筆整條筆畫透明度均勻不重疊)
+      function drawSmoothPenPath(targetCtx, points) {
+        if (points.length === 0) return;
+        targetCtx.save();
+        applyContextStyle(targetCtx);
+        targetCtx.beginPath();
+        if (points.length === 1) {
+          targetCtx.arc(points[0].x, points[0].y, state.size / 2, 0, Math.PI * 2);
+          targetCtx.fill();
+        } else {
+          targetCtx.moveTo(points[0].x, points[0].y);
+          for (let i = 1; i < points.length - 1; i++) {
+            const midX = (points[i].x + points[i + 1].x) / 2;
+            const midY = (points[i].y + points[i + 1].y) / 2;
+            targetCtx.quadraticCurveTo(points[i].x, points[i].y, midX, midY);
+          }
+          const last = points[points.length - 1];
+          targetCtx.lineTo(last.x, last.y);
+          targetCtx.stroke();
+        }
+        targetCtx.restore();
+      }
+
+      // 繪製箭頭輔助函式
+      function drawArrowShape(targetCtx, x1, y1, x2, y2, isDouble) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 2) return;
+
+        const angle = Math.atan2(dy, dx);
+        const headLen = Math.max(14, state.size * 2.4);
+        const headAngle = Math.PI / 6.5;
+
+        targetCtx.save();
+        applyContextStyle(targetCtx);
+
+        // 縮短主線段避免刺出箭頭尖端
+        const shorten = headLen * 0.65;
+        const lineStartX = isDouble ? x1 + Math.cos(angle) * shorten : x1;
+        const lineStartY = isDouble ? y1 + Math.sin(angle) * shorten : y1;
+        const lineEndX = x2 - Math.cos(angle) * shorten;
+        const lineEndY = y2 - Math.sin(angle) * shorten;
+
+        if (dist > shorten * (isDouble ? 2 : 1)) {
+          targetCtx.beginPath();
+          targetCtx.moveTo(lineStartX, lineStartY);
+          targetCtx.lineTo(lineEndX, lineEndY);
+          targetCtx.stroke();
+        }
+
+        // 畫箭頭三角尖端
+        const drawHead = (tipX, tipY, dirAngle) => {
+          targetCtx.beginPath();
+          targetCtx.moveTo(tipX, tipY);
+          targetCtx.lineTo(
+            tipX - headLen * Math.cos(dirAngle - headAngle),
+            tipY - headLen * Math.sin(dirAngle - headAngle)
+          );
+          targetCtx.lineTo(
+            tipX - headLen * Math.cos(dirAngle + headAngle),
+            tipY - headLen * Math.sin(dirAngle + headAngle)
+          );
+          targetCtx.closePath();
+          targetCtx.fill();
+        };
+
+        drawHead(x2, y2, angle);
+        if (isDouble) {
+          drawHead(x1, y1, angle + Math.PI);
+        }
+
+        targetCtx.restore();
+      }
+
+      // 繪製打勾與打叉標記
+      function drawStampMark(targetCtx, type, x1, y1, x2, y2) {
+        const dist = Math.hypot(x2 - x1, y2 - y1);
+        let cx, cy, radius;
+        if (dist < 6) {
+          cx = x1;
+          cy = y1;
+          radius = Math.max(18, state.size * 2.2);
+        } else {
+          cx = (x1 + x2) / 2;
+          cy = (y1 + y2) / 2;
+          radius = Math.max(14, Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) / 2);
+        }
+
+        targetCtx.save();
+        targetCtx.lineCap = 'round';
+        targetCtx.lineJoin = 'round';
+        targetCtx.lineWidth = Math.max(4, radius * 0.24);
+
+        if (type === 'check') {
+          targetCtx.strokeStyle = '#16c60c';
+          targetCtx.beginPath();
+          targetCtx.moveTo(cx - radius * 0.75, cy + radius * 0.05);
+          targetCtx.lineTo(cx - radius * 0.15, cy + radius * 0.65);
+          targetCtx.lineTo(cx + radius * 0.85, cy - radius * 0.65);
+          targetCtx.stroke();
+        } else if (type === 'cross') {
+          targetCtx.strokeStyle = '#e81123';
+          const r = radius * 0.68;
+          targetCtx.beginPath();
+          targetCtx.moveTo(cx - r, cy - r);
+          targetCtx.lineTo(cx + r, cy + r);
+          targetCtx.moveTo(cx + r, cy - r);
+          targetCtx.lineTo(cx - r, cy + r);
+          targetCtx.stroke();
+        }
+        targetCtx.restore();
+      }
+
+      // 繪製步驟編號氣泡標記 (1, 2, 3...)
+      function drawStepBadge(targetCtx, num, x, y) {
+        const radius = Math.max(13, state.size * 1.4 + 4);
+        const fillColor = state.color === '#ffffff' ? '#2563eb' : state.color;
+        const textColor = isLightColor(fillColor) ? '#111827' : '#ffffff';
+
+        targetCtx.save();
+        targetCtx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+        targetCtx.shadowBlur = 4;
+        targetCtx.shadowOffsetY = 1;
+
+        targetCtx.beginPath();
+        targetCtx.arc(x, y, radius, 0, Math.PI * 2);
+        targetCtx.fillStyle = fillColor;
+        targetCtx.fill();
+
+        targetCtx.shadowColor = 'transparent';
+        targetCtx.lineWidth = 2;
+        targetCtx.strokeStyle = '#ffffff';
+        targetCtx.stroke();
+
+        targetCtx.fillStyle = textColor;
+        targetCtx.font = `700 ${Math.round(radius * 1.05)}px "Inter", "Noto Sans TC", sans-serif`;
+        targetCtx.textAlign = 'center';
+        targetCtx.textBaseline = 'middle';
+        targetCtx.fillText(String(num), x, y + 1);
+        targetCtx.restore();
+      }
+
+      // 在指定矩形區域套用像素馬賽克效果
+      function applyMosaicRegion(targetCtx, rx, ry, rw, rh) {
+        if (rw < 4 || rh < 4) return;
+        const blockSize = Math.max(6, Math.round(state.size * 1.1 + 4));
+        const imgData = targetCtx.getImageData(rx, ry, rw, rh);
+        const data = imgData.data;
+
+        for (let y = 0; y < rh; y += blockSize) {
+          for (let x = 0; x < rw; x += blockSize) {
+            const bw = Math.min(blockSize, rw - x);
+            const bh = Math.min(blockSize, rh - y);
+
+            // 取區塊內平均色，避免邊緣跳色過大
+            let rSum = 0, gSum = 0, bSum = 0, aSum = 0, count = 0;
+            for (let dy = 0; dy < bh; dy++) {
+              for (let dx = 0; dx < bw; dx++) {
+                const idx = ((y + dy) * rw + (x + dx)) * 4;
+                rSum += data[idx];
+                gSum += data[idx + 1];
+                bSum += data[idx + 2];
+                aSum += data[idx + 3];
+                count++;
+              }
+            }
+
+            const avgR = Math.round(rSum / count);
+            const avgG = Math.round(gSum / count);
+            const avgB = Math.round(bSum / count);
+            const avgA = Math.round(aSum / count);
+
+            // 若原本為全透明區域，填入淡灰方格提示使用者該區已被遮罩
+            const fillAlpha = avgA === 0 ? 220 : avgA;
+            const fillR = avgA === 0 ? 212 : avgR;
+            const fillG = avgA === 0 ? 212 : avgG;
+            const fillB = avgA === 0 ? 216 : avgB;
+
+            for (let dy = 0; dy < bh; dy++) {
+              for (let dx = 0; dx < bw; dx++) {
+                const idx = ((y + dy) * rw + (x + dx)) * 4;
+                data[idx] = fillR;
+                data[idx + 1] = fillG;
+                data[idx + 2] = fillB;
+                data[idx + 3] = fillAlpha;
+              }
+            }
+          }
+        }
+        targetCtx.putImageData(imgData, rx, ry);
+      }
+
+      // 繪製幾何圖形與工具到指定 Context
+      function renderToolToContext(targetCtx, x1, y1, x2, y2, isShift, isPreview) {
+        let endX = x2;
+        let endY = y2;
+
+        // 按住 Shift 鍵強制正圓/正方形/水平垂直線
+        if (isShift) {
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          if (state.tool === 'line' || state.tool === 'arrow' || state.tool === 'double-arrow') {
+            if (Math.abs(dx) > Math.abs(dy)) endY = y1;
+            else endX = x1;
+          } else {
+            const side = Math.max(Math.abs(dx), Math.abs(dy));
+            endX = x1 + Math.sign(dx || 1) * side;
+            endY = y1 + Math.sign(dy || 1) * side;
+          }
+        }
+
+        targetCtx.save();
+        applyContextStyle(targetCtx);
+
+        switch (state.tool) {
+          case 'line':
+            targetCtx.beginPath();
+            targetCtx.moveTo(x1, y1);
+            targetCtx.lineTo(endX, endY);
+            targetCtx.stroke();
+            break;
+
+          case 'arrow':
+            drawArrowShape(targetCtx, x1, y1, endX, endY, false);
+            break;
+
+          case 'double-arrow':
+            drawArrowShape(targetCtx, x1, y1, endX, endY, true);
+            break;
+
+          case 'rect-stroke': {
+            const rx = Math.min(x1, endX);
+            const ry = Math.min(y1, endY);
+            const rw = Math.abs(endX - x1);
+            const rh = Math.abs(endY - y1);
+            targetCtx.strokeRect(rx, ry, rw, rh);
+            break;
+          }
+
+          case 'rect-fill': {
+            const rx = Math.min(x1, endX);
+            const ry = Math.min(y1, endY);
+            const rw = Math.abs(endX - x1);
+            const rh = Math.abs(endY - y1);
+            targetCtx.fillRect(rx, ry, rw, rh);
+            break;
+          }
+
+          case 'ellipse-stroke':
+          case 'ellipse-fill': {
+            const cx = (x1 + endX) / 2;
+            const cy = (y1 + endY) / 2;
+            const rx = Math.abs(endX - x1) / 2;
+            const ry = Math.abs(endY - y1) / 2;
+            targetCtx.beginPath();
+            targetCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+            if (state.tool === 'ellipse-fill') targetCtx.fill();
+            else targetCtx.stroke();
+            break;
+          }
+
+          case 'check':
+          case 'cross':
+            drawStampMark(targetCtx, state.tool, x1, y1, endX, endY);
+            break;
+
+          case 'step':
+            drawStepBadge(targetCtx, state.stepCount, endX, endY);
+            break;
+
+          case 'mosaic': {
+            const rx = Math.max(0, Math.min(x1, endX));
+            const ry = Math.max(0, Math.min(y1, endY));
+            const rw = Math.min(mainCanvas.width - rx, Math.abs(endX - x1));
+            const rh = Math.min(mainCanvas.height - ry, Math.abs(endY - y1));
+            if (isPreview) {
+              targetCtx.fillStyle = 'rgba(37, 99, 235, 0.14)';
+              targetCtx.fillRect(rx, ry, rw, rh);
+              targetCtx.strokeStyle = '#2563eb';
+              targetCtx.lineWidth = 1.5;
+              targetCtx.setLineDash([4, 3]);
+              targetCtx.strokeRect(rx, ry, rw, rh);
+            } else {
+              applyMosaicRegion(targetCtx, rx, ry, rw, rh);
+            }
+            break;
+          }
+
+          case 'crop': {
+            const rx = Math.max(0, Math.min(x1, endX));
+            const ry = Math.max(0, Math.min(y1, endY));
+            const rw = Math.min(mainCanvas.width - rx, Math.abs(endX - x1));
+            const rh = Math.min(mainCanvas.height - ry, Math.abs(endY - y1));
+
+            // 繪製暗角遮罩突顯裁切區
+            targetCtx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            targetCtx.fillRect(0, 0, mainCanvas.width, mainCanvas.height);
+            targetCtx.clearRect(rx, ry, rw, rh);
+
+            // 繪製雙色虛線邊框
+            targetCtx.strokeStyle = '#ffffff';
+            targetCtx.lineWidth = 1.5;
+            targetCtx.setLineDash([5, 4]);
+            targetCtx.strokeRect(rx, ry, rw, rh);
+            targetCtx.strokeStyle = '#2563eb';
+            targetCtx.lineDashOffset = 4.5;
+            targetCtx.strokeRect(rx, ry, rw, rh);
+            break;
+          }
+        }
+        targetCtx.restore();
+      }
+
+      // 切換工具函式
+      function selectTool(toolId) {
+        hideCropBar();
+        clearPreview();
+        state.tool = toolId;
+        document.querySelectorAll('.tool-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tool === toolId);
+        });
+        updateStatusIndicators();
+
+        if (toolId === 'text') mainCanvas.style.cursor = 'text';
+        else if (toolId === 'zoom') mainCanvas.style.cursor = 'zoom-in';
+        else if (toolId === 'step') mainCanvas.style.cursor = 'pointer';
+        else mainCanvas.style.cursor = 'crosshair';
+      }
+
+      // 滑鼠 / 觸控按下事件
+      function handlePointerDown(e) {
+        // 中鍵或按住空白鍵拖曳平移視窗
+        if (e.button === 1 || (state.spaceDown && (e.button === undefined || e.button === 0))) {
+          e.preventDefault();
+          state.isPanning = true;
+          state.panStart = {
+            x: e.clientX,
+            y: e.clientY,
+            scrollLeft: viewport.scrollLeft,
+            scrollTop: viewport.scrollTop
+          };
+          mainCanvas.style.cursor = 'grabbing';
+          return;
+        }
+
+        if (e.button !== undefined && e.button !== 0) return; // 僅處理左鍵
+
+        // 若尺寸面板開啟中則關閉
+        document.getElementById('resizePopover').classList.add('hidden');
+
+        // 若文字框開啟中，先確認文字
+        if (!document.getElementById('textInputBox').classList.contains('hidden')) {
+          commitTextToCanvas();
+          return;
+        }
+
+        const pos = getCanvasCoords(e);
+
+        // 縮放工具處理
+        if (state.tool === 'zoom') {
+          const factor = e.altKey ? -0.25 : 0.25;
+          setZoom(state.zoom + factor);
+          return;
+        }
+
+        // 文字輸入工具處理
+        if (state.tool === 'text') {
+          openTextInput(pos.x, pos.y);
+          return;
+        }
+
+        // 步驟編號：Shift+點擊可重置計數為 1
+        if (state.tool === 'step' && e.shiftKey) {
+          state.stepCount = 1;
+          updateStatusIndicators();
+          showToast('步驟編號已重置為 1');
+          return;
+        }
+
+        // 隱藏舊的裁切控制列
+        hideCropBar();
+
+        state.isDrawing = true;
+        state.startX = pos.x;
+        state.startY = pos.y;
+        state.currentX = pos.x;
+        state.currentY = pos.y;
+
+        if (state.tool === 'pen') {
+          state.penPoints = [pos];
+          clearPreview();
+          drawSmoothPenPath(pCtx, state.penPoints);
+        } else if (state.tool === 'eraser') {
+          clearPreview();
+          ctx.save();
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, state.size * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (state.tool === 'check' || state.tool === 'cross') {
+          clearPreview();
+          drawStampMark(pCtx, state.tool, pos.x, pos.y, pos.x, pos.y);
+        } else if (state.tool === 'step') {
+          clearPreview();
+          drawStepBadge(pCtx, state.stepCount, pos.x, pos.y);
+        }
+      }
+
+      // 滑鼠 / 觸控移動事件
+      function handlePointerMove(e) {
+        if (state.isPanning) {
+          viewport.scrollLeft = state.panStart.scrollLeft - (e.clientX - state.panStart.x);
+          viewport.scrollTop = state.panStart.scrollTop - (e.clientY - state.panStart.y);
+          return;
+        }
+
+        const pos = getCanvasCoords(e);
+        document.getElementById('statusCoords').textContent = `座標：${pos.x}, ${pos.y}`;
+
+        if (!state.isDrawing) {
+          if (e.target === mainCanvas) {
+            drawCursorPreview(pos);
+          }
+          return;
+        }
+        if (e.cancelable) e.preventDefault();
+
+        state.currentX = pos.x;
+        state.currentY = pos.y;
+
+        if (state.tool === 'pen') {
+          state.penPoints.push(pos);
+          clearPreview();
+          drawSmoothPenPath(pCtx, state.penPoints);
+        } else if (state.tool === 'eraser') {
+          ctx.save();
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = state.size * 1.8;
+          ctx.beginPath();
+          ctx.moveTo(state.startX, state.startY);
+          ctx.lineTo(pos.x, pos.y);
+          ctx.stroke();
+          ctx.restore();
+          state.startX = pos.x;
+          state.startY = pos.y;
+        } else {
+          clearPreview();
+          renderToolToContext(pCtx, state.startX, state.startY, pos.x, pos.y, e.shiftKey, true);
+        }
+      }
+
+      // 滑鼠 / 觸控放開事件
+      function handlePointerUp(e) {
+        if (state.isPanning) {
+          state.isPanning = false;
+          mainCanvas.style.cursor = state.spaceDown ? 'grab' : (state.tool === 'text' ? 'text' : state.tool === 'zoom' ? 'zoom-in' : 'crosshair');
+          return;
+        }
+
+        if (!state.isDrawing) return;
+        state.isDrawing = false;
+
+        if (state.tool === 'pen') {
+          clearPreview();
+          drawSmoothPenPath(ctx, state.penPoints);
+          state.penPoints = [];
+          saveHistory();
+        } else if (state.tool === 'eraser') {
+          saveHistory();
+        } else if (state.tool === 'crop') {
+          const rx = Math.max(0, Math.min(state.startX, state.currentX));
+          const ry = Math.max(0, Math.min(state.startY, state.currentY));
+          const rw = Math.min(mainCanvas.width - rx, Math.abs(state.currentX - state.startX));
+          const rh = Math.min(mainCanvas.height - ry, Math.abs(state.currentY - state.startY));
+
+          if (rw > 10 && rh > 10) {
+            state.cropRect = { x: rx, y: ry, w: rw, h: rh };
+            showCropBar(rx, ry, rw, rh);
+          } else {
+            clearPreview();
+          }
+        } else if (state.tool === 'step') {
+          clearPreview();
+          drawStepBadge(ctx, state.stepCount, state.currentX, state.currentY);
+          state.stepCount++;
+          updateStatusIndicators();
+          saveHistory();
+        } else {
+          clearPreview();
+          renderToolToContext(ctx, state.startX, state.startY, state.currentX, state.currentY, e.shiftKey, false);
+          saveHistory();
+        }
+      }
+
+      // 文字輸入功能
+      let textPos = { x: 0, y: 0 };
+      function openTextInput(x, y) {
+        textPos = { x, y };
+        const box = document.getElementById('textInputBox');
+        const textarea = document.getElementById('floatingTextarea');
+        const clampedX = Math.max(8, Math.min(x, Math.max(8, mainCanvas.width - 260)));
+        const clampedY = Math.max(8, Math.min(y, Math.max(8, mainCanvas.height - 120)));
+        box.style.left = clampedX + 'px';
+        box.style.top = clampedY + 'px';
+        box.classList.remove('hidden');
+        textarea.value = '';
+        textarea.style.color = state.color;
+        // 避免純白文字在白色輸入框看不到
+        textarea.style.backgroundColor = isLightColor(state.color) ? '#27272a' : '#ffffff';
+        setTimeout(() => textarea.focus(), 10);
+      }
+
+      function commitTextToCanvas() {
+        const box = document.getElementById('textInputBox');
+        const textarea = document.getElementById('floatingTextarea');
+        const text = textarea.value;
+        box.classList.add('hidden');
+
+        if (!text.trim()) return;
+
+        const fontSize = parseInt(document.getElementById('fontSizeSelect').value, 10);
+        const withOutline = document.getElementById('textOutlineToggle').checked;
+
+        ctx.save();
+        ctx.font = `600 ${fontSize}px "Noto Sans TC", "Inter", sans-serif`;
+        ctx.fillStyle = hexToRgba(state.color, state.alpha);
+        ctx.textBaseline = 'top';
+        ctx.lineJoin = 'round';
+
+        const lines = text.split('\n');
+        lines.forEach((line, idx) => {
+          const ly = textPos.y + idx * (fontSize * 1.25);
+          if (withOutline) {
+            ctx.strokeStyle = isLightColor(state.color) ? 'rgba(0, 0, 0, 0.78)' : 'rgba(255, 255, 255, 0.94)';
+            ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.16));
+            ctx.strokeText(line, textPos.x, ly);
+          }
+          ctx.fillText(line, textPos.x, ly);
+        });
+        ctx.restore();
+        saveHistory();
+      }
+
+      document.getElementById('btnConfirmText').addEventListener('click', commitTextToCanvas);
+      document.getElementById('btnCancelText').addEventListener('click', () => {
+        document.getElementById('textInputBox').classList.add('hidden');
+      });
+      document.getElementById('floatingTextarea').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          commitTextToCanvas();
+        } else if (e.key === 'Escape') {
+          document.getElementById('textInputBox').classList.add('hidden');
+        }
+      });
+
+      // 裁切功能
+      function showCropBar(x, y, w, h) {
+        const bar = document.getElementById('cropActionBar');
+        document.getElementById('cropSizeLabel').textContent = `${w} × ${h}`;
+        bar.style.left = Math.max(8, Math.min(x, Math.max(8, mainCanvas.width - 190))) + 'px';
+        bar.style.top = (y + h + 8 > mainCanvas.height - 36 ? Math.max(8, y - 36) : y + h + 8) + 'px';
+        bar.classList.remove('hidden');
+      }
+
+      function hideCropBar() {
+        document.getElementById('cropActionBar').classList.add('hidden');
+        state.cropRect = null;
+        clearPreview();
+      }
+
+      function applyCrop() {
+        if (!state.cropRect) return;
+        const { x, y, w, h } = state.cropRect;
+        const croppedData = ctx.getImageData(x, y, w, h);
+        initCanvas(w, h);
+        ctx.putImageData(croppedData, 0, 0);
+        hideCropBar();
+        saveHistory();
+        showToast(`已裁切畫布為 ${w} × ${h}`);
+      }
+
+      document.getElementById('btnApplyCrop').addEventListener('click', applyCrop);
+      document.getElementById('btnCancelCrop').addEventListener('click', hideCropBar);
+
+      // 縮放檢視控制
+      function setZoom(newZoom) {
+        state.zoom = Math.min(4, Math.max(0.2, Math.round(newZoom * 100) / 100));
+        canvasWrapper.style.transform = `scale(${state.zoom})`;
+        syncSizerDimensions();
+        document.getElementById('btnZoomReset').textContent = `${Math.round(state.zoom * 100)}%`;
+      }
+
+      function fitCanvasToViewport() {
+        const pad = 48;
+        const availW = Math.max(200, viewport.clientWidth - pad);
+        const availH = Math.max(200, viewport.clientHeight - pad);
+        const ratio = Math.min(availW / state.width, availH / state.height, 1);
+        setZoom(ratio);
+      }
+
+      document.getElementById('btnZoomReset').addEventListener('click', () => setZoom(1));
+      document.getElementById('btnZoomIn').addEventListener('click', () => setZoom(state.zoom + 0.25));
+      document.getElementById('btnZoomOut').addEventListener('click', () => setZoom(state.zoom - 0.25));
+      document.getElementById('btnZoomFit').addEventListener('click', fitCanvasToViewport);
+
+      viewport.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || state.tool === 'zoom') {
+          e.preventDefault();
+          const delta = e.deltaY < 0 ? 0.15 : -0.15;
+          setZoom(state.zoom + delta);
+        }
+      }, { passive: false });
+
+      // 畫布尺寸設定彈窗
+      const resizePopover = document.getElementById('resizePopover');
+      document.getElementById('btnResizeModal').addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.getElementById('inputCanvasW').value = state.width;
+        document.getElementById('inputCanvasH').value = state.height;
+        resizePopover.classList.toggle('hidden');
+      });
+
+      document.querySelectorAll('.preset-size-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById('inputCanvasW').value = btn.dataset.w;
+          document.getElementById('inputCanvasH').value = btn.dataset.h;
+        });
+      });
+
+      document.getElementById('btnCancelResize').addEventListener('click', () => {
+        resizePopover.classList.add('hidden');
+      });
+
+      document.getElementById('btnApplyResize').addEventListener('click', () => {
+        const w = Math.min(3840, Math.max(120, parseInt(document.getElementById('inputCanvasW').value, 10) || 900));
+        const h = Math.min(2160, Math.max(120, parseInt(document.getElementById('inputCanvasH').value, 10) || 600));
+        resizePopover.classList.add('hidden');
+        if (w === mainCanvas.width && h === mainCanvas.height) return;
+        const oldData = ctx.getImageData(0, 0, mainCanvas.width, mainCanvas.height);
+        initCanvas(w, h);
+        ctx.putImageData(oldData, 0, 0);
+        saveHistory();
+        showToast(`已調整畫布尺寸為 ${w} × ${h}`);
+      });
+
+      // 右下角拖曳調整畫布尺寸 (支援滑鼠與觸控)
+      const resizeHandle = document.getElementById('resizeHandle');
+      let isResizing = false;
+      let resizeStart = { x: 0, y: 0, w: 0, h: 0 };
+
+      function startResize(e) {
+        e.stopPropagation();
+        const pt = e.touches ? e.touches[0] : e;
+        isResizing = true;
+        resizeStart = { x: pt.clientX, y: pt.clientY, w: state.width, h: state.height };
+      }
+
+      function moveResize(e) {
+        if (!isResizing) return;
+        const pt = e.touches ? e.touches[0] : e;
+        const dx = (pt.clientX - resizeStart.x) / state.zoom;
+        const dy = (pt.clientY - resizeStart.y) / state.zoom;
+        const newW = Math.min(3840, Math.max(120, Math.round(resizeStart.w + dx)));
+        const newH = Math.min(2160, Math.max(120, Math.round(resizeStart.h + dy)));
+        canvasWrapper.style.width = newW + 'px';
+        canvasWrapper.style.height = newH + 'px';
+        canvasSizer.style.width = Math.round(newW * state.zoom) + 'px';
+        canvasSizer.style.height = Math.round(newH * state.zoom) + 'px';
+        document.getElementById('statusSize').textContent = `畫布：${newW} × ${newH} px`;
+      }
+
+      function endResize() {
+        if (!isResizing) return;
+        isResizing = false;
+        const newW = parseInt(canvasWrapper.style.width, 10);
+        const newH = parseInt(canvasWrapper.style.height, 10);
+        if (newW !== mainCanvas.width || newH !== mainCanvas.height) {
+          const oldData = ctx.getImageData(0, 0, mainCanvas.width, mainCanvas.height);
+          initCanvas(newW, newH);
+          ctx.putImageData(oldData, 0, 0);
+          saveHistory();
+        }
+      }
+
+      resizeHandle.addEventListener('mousedown', startResize);
+      resizeHandle.addEventListener('touchstart', startResize, { passive: false });
+      window.addEventListener('mousemove', moveResize);
+      window.addEventListener('touchmove', moveResize, { passive: false });
+      window.addEventListener('mouseup', endResize);
+      window.addEventListener('touchend', endResize);
+
+      // 設定筆刷粗細
+      function selectBrushSize(size) {
+        state.size = size;
+        document.querySelectorAll('.size-btn').forEach(b => {
+          b.classList.toggle('active', parseInt(b.dataset.size, 10) === size);
+        });
+        updateStatusIndicators();
+      }
+
+      document.querySelectorAll('.size-btn').forEach(btn => {
+        btn.addEventListener('click', () => selectBrushSize(parseInt(btn.dataset.size, 10)));
+      });
+
+      // 綁定左側色彩盤按鈕
+      document.querySelectorAll('.color-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+          document.getElementById('customColorBtn').classList.remove('active');
+          btn.classList.add('active');
+          state.color = btn.dataset.color;
+          state.alpha = parseFloat(btn.dataset.alpha);
+          updateStatusIndicators();
+        });
+      });
+
+      // 自訂色票選擇器
+      const customPicker = document.getElementById('customColorPicker');
+      function applyCustomColor(hex) {
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('customColorBtn').classList.add('active');
+        state.color = hex;
+        document.getElementById('customColorDot').style.background = hex;
+        updateStatusIndicators();
+      }
+
+      customPicker.addEventListener('input', (e) => applyCustomColor(e.target.value));
+      customPicker.addEventListener('change', (e) => applyCustomColor(e.target.value));
+
+      // 半透明 / 實心模式切換
+      document.getElementById('btnToggleAlpha').addEventListener('click', () => {
+        state.alpha = state.alpha < 1 ? 1 : 0.38;
+        updateStatusIndicators();
+        showToast(state.alpha < 1 ? '已切換為半透明螢光模式 (38%)' : '已切換為實心不透明模式 (100%)');
+      });
+
+      // 綁定左側繪圖工具按鈕
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => selectTool(btn.dataset.tool));
+      });
+
+      // 切換背景樣式 (白底 / 透明網格 / 方格紙)
+      document.querySelectorAll('.bg-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.bg-toggle-btn').forEach(b => {
+            b.classList.remove('bg-white', 'shadow-sm', 'font-medium', 'text-zinc-800');
+            b.classList.add('text-zinc-600');
+          });
+          btn.classList.add('bg-white', 'shadow-sm', 'font-medium', 'text-zinc-800');
+          btn.classList.remove('text-zinc-600');
+
+          state.bgStyle = btn.dataset.bg;
+          canvasWrapper.classList.remove('bg-solidwhite', 'bg-checkerboard', 'bg-gridlines');
+          canvasWrapper.classList.add('bg-' + state.bgStyle);
+        });
+      });
+
+      // 匯入圖片至畫布（支援超過上限時等比縮放，並自動符合視窗檢視）
+      function loadImageToCanvas(img) {
+        const maxDim = 2560;
+        let targetW = img.width;
+        let targetH = img.height;
+        if (targetW > maxDim || targetH > maxDim) {
+          const ratio = Math.min(maxDim / targetW, maxDim / targetH);
+          targetW = Math.round(targetW * ratio);
+          targetH = Math.round(targetH * ratio);
+        }
+        initCanvas(targetW, targetH);
+        ctx.clearRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        fitCanvasToViewport();
+        saveHistory();
+        showToast(`已載入圖片 (${targetW} × ${targetH})`);
+      }
+
+      function readImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => loadImageToCanvas(img);
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      document.getElementById('imageLoader').addEventListener('change', (e) => {
+        readImageFile(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      // 支援拖曳圖片檔案直接匯入畫布
+      let dragCounter = 0;
+      window.addEventListener('dragenter', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+          dragCounter++;
+          document.body.classList.add('drop-active');
+        }
+      });
+      window.addEventListener('dragover', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+          e.preventDefault();
+        }
+      });
+      window.addEventListener('dragleave', () => {
+        dragCounter = Math.max(0, dragCounter - 1);
+        if (dragCounter === 0) document.body.classList.remove('drop-active');
+      });
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        document.body.classList.remove('drop-active');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          readImageFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      // 監聽 Ctrl+V 直接貼上螢幕截圖
+      window.addEventListener('paste', (e) => {
+        const tag = document.activeElement ? document.activeElement.tagName : '';
+        if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+        const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+        for (const item of items) {
+          if (item.type.indexOf('image') === 0) {
+            readImageFile(item.getAsFile());
+            e.preventDefault();
+            break;
+          }
+        }
+      });
+
+      // 清空畫布
+      document.getElementById('btnClear').addEventListener('click', () => {
+        hideCropBar();
+        clearPreview();
+        ctx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
+        state.stepCount = 1;
+        updateStatusIndicators();
+        saveHistory();
+        showToast('已清空畫布（可按 Ctrl+Z 復原）');
+      });
+
+      // 產生含目前背景設定的輸出用畫布
+      function buildExportCanvas() {
+        const exportCanvas = document.createElement('canvas');
+        exportCanvas.width = mainCanvas.width;
+        exportCanvas.height = mainCanvas.height;
+        const eCtx = exportCanvas.getContext('2d');
+
+        if (state.bgStyle === 'solidwhite') {
+          eCtx.fillStyle = '#ffffff';
+          eCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+        } else if (state.bgStyle === 'gridlines') {
+          eCtx.fillStyle = '#ffffff';
+          eCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+          eCtx.strokeStyle = '#e5e7eb';
+          eCtx.lineWidth = 1;
+          for (let x = 0; x <= exportCanvas.width; x += 20) {
+            eCtx.beginPath();
+            eCtx.moveTo(x, 0);
+            eCtx.lineTo(x, exportCanvas.height);
+            eCtx.stroke();
+          }
+          for (let y = 0; y <= exportCanvas.height; y += 20) {
+            eCtx.beginPath();
+            eCtx.moveTo(0, y);
+            eCtx.lineTo(exportCanvas.width, y);
+            eCtx.stroke();
+          }
+        }
+        eCtx.drawImage(mainCanvas, 0, 0);
+        return exportCanvas;
+      }
+
+      // 下載作品為高畫質 PNG
+      function downloadPng() {
+        hideCropBar();
+        const exportCanvas = buildExportCanvas();
+        const link = document.createElement('a');
+        const timestamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+        link.download = `標註作品_${timestamp}.png`;
+        link.href = exportCanvas.toDataURL('image/png');
+        link.click();
+        showToast('作品已匯出下載！');
+      }
+
+      // 複製作品至系統剪貼簿
+      async function copyImageToClipboard() {
+        hideCropBar();
+        if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+          showToast('此瀏覽器不支援直接複製圖片，請改用下載 PNG');
+          return;
+        }
+        try {
+          const exportCanvas = buildExportCanvas();
+          const blob = await new Promise((resolve) => exportCanvas.toBlob(resolve, 'image/png'));
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          showToast('已複製圖片到剪貼簿，可直接貼上！');
+        } catch (err) {
+          console.error('複製失敗:', err);
+          showToast('複製失敗（請確認頁面權限或改用下載 PNG）');
+        }
+      }
+
+      document.getElementById('btnDownload').addEventListener('click', downloadPng);
+      document.getElementById('btnCopy').addEventListener('click', copyImageToClipboard);
+
+      // 鍵盤快捷鍵支援
+      window.addEventListener('keydown', (e) => {
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag === 'TEXTAREA' || activeTag === 'INPUT' || activeTag === 'SELECT') return;
+
+        if (e.code === 'Space' && !state.spaceDown) {
+          e.preventDefault();
+          state.spaceDown = true;
+          clearPreview();
+          mainCanvas.style.cursor = 'grab';
+          return;
+        }
+
+        const key = e.key.toLowerCase();
+        if (e.ctrlKey || e.metaKey) {
+          if (key === 'z') {
+            e.preventDefault();
+            if (e.shiftKey) redo();
+            else undo();
+          } else if (key === 'y') {
+            e.preventDefault();
+            redo();
+          } else if (key === 's') {
+            e.preventDefault();
+            downloadPng();
+          } else if (key === 'c') {
+            e.preventDefault();
+            copyImageToClipboard();
+          }
+          return;
+        }
+
+        // 裁切確認與取消快捷鍵
+        if (state.cropRect) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            applyCrop();
+            return;
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            hideCropBar();
+            return;
+          }
+        }
+
+        // 筆刷粗細快捷調整 ([ / ])
+        if (e.key === '[' || e.key === ']') {
+          const idx = brushSizes.indexOf(state.size);
+          const nextIdx = e.key === '[' ? Math.max(0, idx - 1) : Math.min(brushSizes.length - 1, idx + 1);
+          selectBrushSize(brushSizes[nextIdx]);
+          return;
+        }
+
+        // 工具快速切換熱鍵
+        if (!e.altKey && shortcutTools[key]) {
+          selectTool(shortcutTools[key]);
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+          state.spaceDown = false;
+          if (!state.isPanning) {
+            mainCanvas.style.cursor = state.tool === 'text' ? 'text' : state.tool === 'zoom' ? 'zoom-in' : state.tool === 'step' ? 'pointer' : 'crosshair';
+          }
+        }
+      });
+
+      document.getElementById('btnUndo').addEventListener('click', undo);
+      document.getElementById('btnRedo').addEventListener('click', redo);
+
+      // 懸浮工具提示 (Tooltip) 邏輯
+      const tooltip = document.getElementById('tooltip');
+      document.querySelectorAll('[data-tip]').forEach(el => {
+        el.addEventListener('mouseenter', (e) => {
+          tooltip.textContent = el.getAttribute('data-tip');
+          tooltip.style.opacity = '1';
+          positionTooltip(e);
+        });
+        el.addEventListener('mousemove', positionTooltip);
+        el.addEventListener('mouseleave', () => {
+          tooltip.style.opacity = '0';
+        });
+      });
+
+      function positionTooltip(e) {
+        const pad = 12;
+        let x = e.clientX + pad;
+        let y = e.clientY + pad;
+        const rect = tooltip.getBoundingClientRect();
+        if (x + rect.width > window.innerWidth - 8) {
+          x = e.clientX - rect.width - pad;
+        }
+        if (y + rect.height > window.innerHeight - 8) {
+          y = e.clientY - rect.height - pad;
+        }
+        tooltip.style.left = x + 'px';
+        tooltip.style.top = y + 'px';
+      }
+
+      // 畫布指標事件綁定 (滑鼠 + 觸控)
+      mainCanvas.addEventListener('mousedown', handlePointerDown);
+      mainCanvas.addEventListener('mouseleave', () => {
+        if (!state.isDrawing) clearPreview();
+      });
+      window.addEventListener('mousemove', handlePointerMove);
+      window.addEventListener('mouseup', handlePointerUp);
+
+      mainCanvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+      mainCanvas.addEventListener('touchmove', handlePointerMove, { passive: false });
+      window.addEventListener('touchend', handlePointerUp);
+
+      // 點擊外部關閉尺寸設定彈窗
+      window.addEventListener('click', (e) => {
+        if (!resizePopover.classList.contains('hidden') && !resizePopover.contains(e.target) && e.target.id !== 'btnResizeModal') {
+          resizePopover.classList.add('hidden');
+        }
+      });
+
+      // 初始化啟動
+      initCanvas(900, 600);
+      updateStatusIndicators();
+      saveHistory();
+    })();
+  </script>
+</body>
+</html>
